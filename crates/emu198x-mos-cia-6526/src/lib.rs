@@ -25,8 +25,9 @@
 //! for the underflow cycle) or toggle mode (flips each underflow, set high
 //! on START).
 //!
-//! The serial port and the CNT pin (MOS 6526 datasheet, "Serial Port (SDR)"
-//! and "Input Modes"; `reference/by-topic/cia-6526/mos-6526-cia-recreated`):
+//! The serial port and the CNT pin (6526 Complex Interface Adapter (CIA) data
+//! sheet, Commodore Semiconductor Group / MOS Technology, "Serial Port (SDR)"
+//! and "Input Modes"):
 //!
 //! - **Output** (CRA bit 6 set) is VICE's `sdr_delay` pipeline
 //!   (`ciacore_intsdr`): Timer A underflows toggle CNT about 1.5 cycles
