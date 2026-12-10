@@ -1,7 +1,7 @@
 //! 6526 interval-timer state machine (issue #17).
 //!
 //! Ported from VICE's `ciatimer.{h,c}` (Andre Fachat) as vendored in VICE
-//! 3.10 (`emulators/c64/vice-3.10/src/core/`). VICE drives the same state
+//! 3.10 (`src/core/`). VICE drives the same state
 //! bits through a precomputed 16K transition table plus alarm-based
 //! warp-ahead; our machine ticks every φ2 cycle, so only the per-cycle
 //! transition (`ciat_update`'s "inc" branch) is ported and the table becomes

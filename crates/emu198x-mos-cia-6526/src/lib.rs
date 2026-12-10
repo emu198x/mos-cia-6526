@@ -1,7 +1,7 @@
 //! MOS 6526 CIA (Complex Interface Adapter).
 //!
 //! Timers and the interrupt flag register are cycle-accurate ports of VICE's
-//! CIA core (`emulators/c64/vice-3.10/src/core/ciacore.c` + `ciatimer.{h,c}`,
+//! CIA core (`src/core/ciacore.c` + `ciatimer.{h,c}`,
 //! issue #17): the interval timers run the 6526's internal pipeline (see
 //! [`timer`]), and IFR/IRQ effects that the silicon delays are carried in a
 //! shift-register delay line (`ifr_delay`, VICE's "software mercury delay
