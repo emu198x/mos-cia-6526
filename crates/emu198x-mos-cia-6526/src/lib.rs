@@ -121,6 +121,8 @@ const SDR_SET1: u32 = 0x0004_0000;
 const SDR_SET0: u32 = 0x0008_0000;
 /// Bits that fall off the end of their group after the shift.
 const SDR_CLEAR: u32 = SDR_NOGGLE_CNT2 | 0x0100 | SDR_CNT0 | 0x0001_0000 | 0x0010_0000;
+/// The delay line with CNT released and nothing moving through it.
+const SDR_IDLE: u32 = SDR_CNT0 | SDR_CNT1 | SDR_CNT2 | 0x8000;
 const SDR_ALL_TOGGLE_CNT: u32 =
     SDR_TOGGLE_CNT2 | SDR_TOGGLE_CNT1 | SDR_TOGGLE_CNT0 | SDR_TOGGLE_CNT_1;
 const SDR_ALL_NOGGLE_CNT: u32 =
@@ -282,7 +284,7 @@ impl Cia6526 {
             sr_bits: 0,
             sdr_valid: false,
             sdr_force_finish: false,
-            sdr_delay: SDR_CNT0 | SDR_CNT1 | SDR_CNT2 | 0x8000,
+            sdr_delay: SDR_IDLE,
             cnt_out: true,
             sp_out: true,
             ta_underflowed_last: false,
@@ -306,6 +308,20 @@ impl Cia6526 {
 
     pub fn tick(&mut self) {
         self.clock += 1;
+        if self.is_steady() {
+            self.timer_a.tick_steady();
+            self.timer_b.tick_steady();
+            if !self.tod_halted {
+                self.tod_counter += 1;
+            }
+            self.update_pins();
+            return;
+        }
+        self.tick_every_part();
+    }
+
+    /// The rest of a cycle, with nothing assumed about what is moving.
+    fn tick_every_part(&mut self) {
         self.poll_flag();
         self.tick_tod();
 
@@ -367,6 +383,33 @@ impl Cia6526 {
 
         self.run_ifr_cycle();
         self.update_pins();
+    }
+
+    /// Whether the coming cycle can only count: no pin has moved, neither
+    /// timer is starting, loading or running out, and the interrupt and
+    /// serial pipelines are empty. (An underflow last cycle leaves its timer
+    /// unsteady, and CNT held low shows in the serial pipeline.)
+    fn is_steady(&self) -> bool {
+        self.ifr_delay == 0
+            && self.flag == self.prev_flag
+            && self.pc
+            && !self.pc_pending
+            && self.cnt_line() == self.cnt_prev
+            && self.cnt_rises == 0
+            && self.sdr_delay == SDR_IDLE
+            && self.timer_a.is_steady()
+            && self.timer_b.is_steady()
+            && (self.tod_halted || self.tod_counter + 1 < self.tod_divider())
+    }
+
+    /// Phi2 cycles per mains tick. CRA bit 7 (TODIN) says which mains the
+    /// input carries: 1 = 50 Hz, 0 = 60 Hz.
+    const fn tod_divider(&self) -> u32 {
+        if self.cra & 0x80 != 0 {
+            self.tod_divider_50hz
+        } else {
+            self.tod_divider_60hz
+        }
     }
 
     /// One cycle of the serial-port output pipeline (VICE `ciacore_intta`'s
@@ -905,16 +948,10 @@ impl Cia6526 {
         if self.tod_halted {
             return;
         }
-        // CRA bit 7 (TODIN): 1 = 50 Hz input, 0 = 60 Hz input. Select
-        // the matching pre-divider each tick so runtime flips take
-        // effect as soon as software writes CRA.
-        let divider = if self.cra & 0x80 != 0 {
-            self.tod_divider_50hz
-        } else {
-            self.tod_divider_60hz
-        };
+        // Read the divider each tick so runtime flips take effect as soon as
+        // software writes CRA.
         self.tod_counter += 1;
-        if self.tod_counter < divider {
+        if self.tod_counter < self.tod_divider() {
             return;
         }
         self.tod_counter = 0;

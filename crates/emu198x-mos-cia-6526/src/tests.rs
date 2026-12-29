@@ -681,3 +681,71 @@ fn pc_pulses_low_for_one_cycle_after_a_port_b_access() {
     cia.tick();
     assert!(cia.pc);
 }
+
+/// A small xorshift generator, so a failure repeats.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 >> 16
+    }
+
+    fn below(&mut self, limit: u64) -> u64 {
+        self.next() % limit
+    }
+
+    fn byte(&mut self) -> u8 {
+        self.next() as u8
+    }
+}
+
+#[test]
+fn steady_ticks_match_full_ticks() {
+    let mut steady = 0_u32;
+    for seed in 1..=60_u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        // Short mains dividers, so the time of day moves while watched.
+        let mut quick = Cia6526::new_with_tod_dividers(37, 31);
+        if seed % 2 == 0 {
+            quick.set_model(CiaModel::Mos6526A);
+        }
+        let mut full = quick.clone();
+        // How often the chip is disturbed, from nearly always to rarely.
+        let gap = [2, 8, 40, 200][(seed / 2 % 4) as usize];
+        for step in 0..4_000 {
+            if random.below(gap) == 0 {
+                let (value, register) = (random.byte(), random.below(16) as u8);
+                let level = value & 1 != 0;
+                let action = random.below(10);
+                for cia in [&mut quick, &mut full] {
+                    match action {
+                        0 => cia.flag = level,
+                        1 => cia.cnt_in = level,
+                        2 => cia.sp_in = level,
+                        3 => cia.pa_in = value,
+                        4 => cia.pb_in = value,
+                        5 | 6 => {
+                            cia.read(register);
+                        }
+                        // Short timers, so they run out while watched.
+                        7 | 8 if matches!(register, 5 | 7) => cia.write(register, 0),
+                        _ => cia.write(register, value),
+                    }
+                }
+            }
+            steady += u32::from(quick.is_steady());
+            quick.tick();
+            full.clock += 1;
+            full.tick_every_part();
+            assert_eq!(
+                format!("{quick:?}"),
+                format!("{full:?}"),
+                "seed {seed}, step {step}"
+            );
+        }
+    }
+    assert!(steady > 50_000, "only {steady} steady ticks were tried");
+}

@@ -41,6 +41,9 @@ pub const OUT: u16 = 0x400;
 pub const COUNT: u16 = 0x800;
 pub const ONESHOT: u16 = 0x1000;
 
+/// The settled pipeline of a running timer that counts φ2.
+const COUNTING: u16 = CR_START | PHI2IN | COUNT2 | COUNT3 | COUNT;
+
 /// Control-register bits that map straight into the state word
 /// (START, ONESHOT, FLOAD, INMODE).
 pub const CR_MASK: u16 = CR_START | CR_ONESHOT | CR_FLOAD | PHI2IN;
@@ -91,6 +94,29 @@ impl CiaTimer {
             state: 0,
             cnt: 0xFFFF,
             latch: 0xFFFF,
+        }
+    }
+
+    /// Whether the next cycle can only count down or hold: the pipeline is
+    /// settled, nothing is loading and the counter is not about to run out.
+    #[must_use]
+    pub const fn is_steady(&self) -> bool {
+        const ONE_SHOT: u16 = CR_ONESHOT | ONESHOT0 | ONESHOT;
+        let one_shot = self.state & ONE_SHOT;
+        if one_shot != 0 && one_shot != ONE_SHOT {
+            return false;
+        }
+        match self.state & !ONE_SHOT {
+            COUNTING => self.cnt > 1,
+            0 | PHI2IN | CR_START => true,
+            _ => false,
+        }
+    }
+
+    /// Advance one cycle of a timer that [`Self::is_steady`].
+    pub const fn tick_steady(&mut self) {
+        if self.state & COUNT3 != 0 {
+            self.cnt -= 1;
         }
     }
 
