@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/emu198x/mos-cia-6526/compare/emu198x-mos-cia-6526-v0.1.1...emu198x-mos-cia-6526-v0.1.2) - 2026-12-29
+
+### Performance
+
+- skip the timer chip's idle work
+
 ## [0.1.1] - 2026-12-02
 
 ### Changed
